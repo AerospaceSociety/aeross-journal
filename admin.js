@@ -1037,7 +1037,15 @@ async function runDiagnostics(announce = true) {
 // ==================== DRAWERS & MODALS ====================
 
 function openDrawer(drawerId) {
-  closeAllDrawers();
+  // Hide sibling drawer and clear only its editing state (keep the target drawer's ID!)
+  if (drawerId !== 'paperDrawer') {
+    $('paperDrawer').hidden = true;
+    state.editingPaperId = null;
+  }
+  if (drawerId !== 'userDrawer') {
+    $('userDrawer').hidden = true;
+    state.editingUserId = null;
+  }
   $('drawerBackdrop').hidden = false;
   $(drawerId).hidden = false;
   document.body.style.overflow = 'hidden';
