@@ -5,6 +5,8 @@
     <meta name='viewport' content='width=device-width, initial-scale=1'>
     <title>Aeross Journal</title>
     <meta name="referrer" content="strict-origin-when-cross-origin">
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <link rel='stylesheet' href='main.css'>
     <link rel='stylesheet' href='style_mobile.css'>
     <link rel="icon" type="image/x-icon" href="images/favi.png">
@@ -19,6 +21,64 @@
             .mobile {
                 display: contents;
             }
+        }
+        .art-skeleton {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            margin-top: 8px;
+        }
+        .art-skeleton__line {
+            border-radius: 2px;
+            background: linear-gradient(90deg, #efebe2 25%, #f9f6ee 50%, #efebe2 75%);
+            background-size: 200% 100%;
+            animation: aeross-shimmer 1.35s ease-in-out infinite;
+        }
+        .art-skeleton__line--title {
+            height: 2.6rem;
+            width: 72%;
+        }
+        .art-skeleton__line--title-sm {
+            height: 2.6rem;
+            width: 44%;
+        }
+        .art-skeleton__line--text {
+            height: 1rem;
+            width: 96%;
+        }
+        .art-skeleton__line--text-md {
+            height: 1rem;
+            width: 88%;
+        }
+        .art-skeleton__line--text-short {
+            height: 1rem;
+            width: 60%;
+        }
+        .art-skeleton__status {
+            font-size: 0.88rem;
+            color: #6b6456;
+            font-style: italic;
+            margin-top: 4px;
+        }
+        @keyframes aeross-shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+        .art-fade-in {
+            animation: aeross-fade 220ms ease-out;
+        }
+        @keyframes aeross-fade {
+            from { opacity: 0.2; }
+            to { opacity: 1; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .art-skeleton__line,
+            .art-fade-in {
+                animation: none;
+            }
+        }
+        [hidden] {
+            display: none !important;
         }
     </style>
 </head>
@@ -37,10 +97,17 @@
         <div class="art-content">
             <span class="title week-art">Article Of The Week</span>
 
-            <span id="art-week-title"></span>
+            <div class="art-skeleton" id="art-week-skeleton" aria-busy="true" aria-label="Loading featured article">
+                <div class="art-skeleton__line art-skeleton__line--title"></div>
+                <div class="art-skeleton__line art-skeleton__line--text"></div>
+                <div class="art-skeleton__line art-skeleton__line--text-md"></div>
+                <div class="art-skeleton__line art-skeleton__line--text-short"></div>
+                <span class="art-skeleton__status">Loading featured article…</span>
+            </div>
+
+            <span id="art-week-title" hidden></span>
             
-            <p id="art-week-desc">
-            </p>
+            <p id="art-week-desc" hidden></p>
         </div>
     </article>
     
@@ -90,8 +157,14 @@
     <article class="art-week" id="art-week-mobile">
         <div class="art-content">
             <span class="title week-art">Article Of The Week</span>
-            <span id="art-week-title-mobile"></span>
-            <p id="art-week-desc-mobile"></p>
+            <div class="art-skeleton" id="art-week-skeleton-mobile" aria-busy="true" aria-label="Loading featured article">
+                <div class="art-skeleton__line art-skeleton__line--title"></div>
+                <div class="art-skeleton__line art-skeleton__line--text"></div>
+                <div class="art-skeleton__line art-skeleton__line--text-short"></div>
+                <span class="art-skeleton__status">Loading featured article…</span>
+            </div>
+            <span id="art-week-title-mobile" hidden></span>
+            <p id="art-week-desc-mobile" hidden></p>
         </div>
     </article>
     
@@ -130,123 +203,251 @@
     </footer>
 </div>
     <script src="main.js"></script>
+    <script>
+        (function () {
+            const PROJECT_ID = "aeross-journal";
+            const DEFAULT_ARTICLE_ID = "wlh8zxp8eg7tfz3";
+            const CACHE_KEY = "aeross_featured_v1";
+            const BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
+
+            const art_week_desc = document.getElementById("art-week-desc");
+            const art_week_title = document.getElementById("art-week-title");
+            const art_week_skel = document.getElementById("art-week-skeleton");
+            const art_week_desc_mobile = document.getElementById("art-week-desc-mobile");
+            const art_week_title_mobile = document.getElementById("art-week-title-mobile");
+            const art_week_skel_mobile = document.getElementById("art-week-skeleton-mobile");
+
+            let articleId = DEFAULT_ARTICLE_ID;
+            let renderedFromCache = false;
+
+            function escapeHtml(value) {
+                return String(value == null ? "" : value)
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;")
+                    .replace(/'/g, "&#39;");
+            }
+
+            function renderArticle(paper, animate) {
+                if (!paper || !paper.title) return;
+                articleId = paper.id || articleId;
+                const abstract = String(paper.abstract || "");
+                const safeAbstractHtml = abstract.length > 650
+                    ? escapeHtml(abstract.slice(0, 650)) + "<b>... Read More</b>"
+                    : escapeHtml(abstract);
+
+                for (const [tEl, dEl, sEl] of [
+                    [art_week_title, art_week_desc, art_week_skel],
+                    [art_week_title_mobile, art_week_desc_mobile, art_week_skel_mobile]
+                ]) {
+                    if (sEl) sEl.hidden = true;
+                    if (tEl) {
+                        tEl.innerText = paper.title || "";
+                        tEl.hidden = false;
+                        if (animate) tEl.classList.add("art-fade-in");
+                    }
+                    if (dEl) {
+                        dEl.innerHTML = safeAbstractHtml;
+                        dEl.hidden = false;
+                        if (animate) dEl.classList.add("art-fade-in");
+                    }
+                }
+            }
+
+            function showUnavailable() {
+                for (const [tEl, dEl, sEl] of [
+                    [art_week_title, art_week_desc, art_week_skel],
+                    [art_week_title_mobile, art_week_desc_mobile, art_week_skel_mobile]
+                ]) {
+                    if (sEl) sEl.hidden = true;
+                    if (tEl) {
+                        tEl.innerText = "Explore Published Research";
+                        tEl.hidden = false;
+                    }
+                    if (dEl) {
+                        dEl.innerText = "Search by subject below to browse articles from Aeross Journal.";
+                        dEl.hidden = false;
+                    }
+                }
+            }
+
+            function parseDoc(docJson) {
+                if (!docJson || !docJson.fields || !docJson.name) return null;
+                const f = docJson.fields;
+                return {
+                    id: docJson.name.split("/").pop(),
+                    title: f.title && f.title.stringValue ? f.title.stringValue : "",
+                    abstract: f.abstract && f.abstract.stringValue ? f.abstract.stringValue : "",
+                    accepted: Boolean(f.accepted && f.accepted.booleanValue)
+                };
+            }
+
+            async function fetchJson(url, options) {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 8000);
+                try {
+                    const res = await fetch(url, { ...(options || {}), signal: controller.signal });
+                    if (!res.ok) return null;
+                    return await res.json();
+                } catch {
+                    return null;
+                } finally {
+                    clearTimeout(timer);
+                }
+            }
+
+            async function fetchPaperById(id) {
+                if (!id) return null;
+                const json = await fetchJson(`${BASE}/papers/${encodeURIComponent(id)}`);
+                const paper = parseDoc(json);
+                return paper && paper.accepted ? paper : null;
+            }
+
+            async function fetchOneAcceptedPaper() {
+                const json = await fetchJson(`${BASE}:runQuery`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        structuredQuery: {
+                            from: [{ collectionId: "papers" }],
+                            where: {
+                                fieldFilter: {
+                                    field: { fieldPath: "accepted" },
+                                    op: "EQUAL",
+                                    value: { booleanValue: true }
+                                }
+                            },
+                            limit: 1
+                        }
+                    })
+                });
+                if (!Array.isArray(json)) return null;
+                const hit = json.find(row => row && row.document);
+                return hit ? parseDoc(hit.document) : null;
+            }
+
+            // 1. Instant paint from localStorage cache (0 ms on repeat visits)
+            let cachedId = DEFAULT_ARTICLE_ID;
+            try {
+                const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+                if (cached && cached.id && cached.title) {
+                    cachedId = cached.id;
+                    articleId = cached.id;
+                    renderArticle(cached, false);
+                    renderedFromCache = true;
+                }
+            } catch {}
+
+            // 2. Fast parallel Firestore REST refresh (bypasses heavy SDK + WebChannel startup)
+            async function loadArticleOfWeek() {
+                try {
+                    const [siteJson, candidatePaper] = await Promise.all([
+                        fetchJson(`${BASE}/settings/site`),
+                        fetchPaperById(cachedId)
+                    ]);
+
+                    const configuredId = siteJson && siteJson.fields && siteJson.fields.featuredPaperId
+                        ? siteJson.fields.featuredPaperId.stringValue
+                        : "";
+
+                    let paper = null;
+                    if (configuredId) {
+                        paper = configuredId === cachedId && candidatePaper
+                            ? candidatePaper
+                            : await fetchPaperById(configuredId);
+                    }
+                    if (!paper && candidatePaper) {
+                        paper = candidatePaper;
+                    }
+                    if (!paper && DEFAULT_ARTICLE_ID !== cachedId) {
+                        paper = await fetchPaperById(DEFAULT_ARTICLE_ID);
+                    }
+                    if (!paper) {
+                        paper = await fetchOneAcceptedPaper();
+                    }
+
+                    if (paper && paper.title) {
+                        renderArticle(paper, !renderedFromCache);
+                        try {
+                            localStorage.setItem(CACHE_KEY, JSON.stringify({
+                                id: paper.id,
+                                title: paper.title,
+                                abstract: paper.abstract
+                            }));
+                        } catch {}
+                    } else if (!renderedFromCache) {
+                        showUnavailable();
+                    }
+                } catch (err) {
+                    console.warn("Could not load article of the week:", err);
+                    if (!renderedFromCache) showUnavailable();
+                }
+            }
+
+            loadArticleOfWeek();
+
+            document.getElementById("art-week")?.addEventListener("click", () => {
+                if (articleId) window.location.href = `/paper.html?id=${encodeURIComponent(articleId)}`;
+            });
+
+            document.getElementById("art-week-mobile")?.addEventListener("click", () => {
+                if (articleId) window.location.href = `/paper.html?id=${encodeURIComponent(articleId)}`;
+            });
+
+            // Search options
+            const searchBox = document.getElementById("searchBox");
+            const suggestions = document.getElementById("suggestions");
+            const searchBoxMobile = document.getElementById("searchBox-mobile");
+            const suggestionsMobile = document.getElementById("suggestions-mobile");
+
+            function setupSearch(inputEl, suggestionsEl) {
+                if (!inputEl || !suggestionsEl) return;
+                inputEl.addEventListener("input", () => {
+                    const value = inputEl.value.toLowerCase();
+                    suggestionsEl.innerHTML = "";
+                    if (value === "") return;
+
+                    const matches = (typeof options !== "undefined" ? options : []).filter(item =>
+                        item.toLowerCase().includes(value)
+                    );
+
+                    matches.forEach(match => {
+                        const div = document.createElement("div");
+                        div.classList.add("suggestion-item");
+                        div.textContent = match;
+
+                        div.addEventListener("click", () => {
+                            window.location.href = `/search.html?sub=${encodeURIComponent(match)}`;
+                        });
+
+                        suggestionsEl.appendChild(div);
+                    });
+                });
+            }
+
+            window.profile = function () {
+                const user = window.currentUser;
+                if (!user) {
+                    alert("You must be logged in");
+                    window.location.href = "/login.html";
+                    return;
+                }
+                window.location.href = `/profile.html?id=${encodeURIComponent(user.uid)}`;
+            };
+            window.publish = function () { window.location.href = "/pwu.html"; };
+            window.about = function () { window.location.href = "/about.html"; };
+
+            setupSearch(searchBox, suggestions);
+            setupSearch(searchBoxMobile, suggestionsMobile);
+        })();
+    </script>
     <script type="module">
-        import { getPaper, getAcceptedPapers } from './papers.js';
+        // Load auth state separately so Firebase SDK never blocks Article of the Week rendering
         import { watchAuth } from './auth.js';
-        import { db } from './firebase-config.js';
-        import { doc, getDoc } from 'https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js';
-        import { escapeHtml } from './security.js';
-
-        const art_week_desc = document.getElementById("art-week-desc");
-        const art_week_title = document.getElementById("art-week-title");
-        const art_week_desc_mobile = document.getElementById("art-week-desc-mobile");
-        const art_week_title_mobile = document.getElementById("art-week-title-mobile");
-        
-        let articleId = "wlh8zxp8eg7tfz3";
-        let currentUser = null;
-
         watchAuth(user => {
-            currentUser = user;
             window.currentUser = user;
         });
-
-        async function loadArticleOfWeek() {
-            try {
-                try {
-                    const siteSnap = await getDoc(doc(db, 'settings', 'site'));
-                    if (siteSnap.exists() && siteSnap.data().featuredPaperId) {
-                        articleId = siteSnap.data().featuredPaperId;
-                    }
-                } catch (cfgErr) {
-                    console.warn("Using default Article of the Week:", cfgErr);
-                }
-
-                const accepted = await getAcceptedPapers();
-                if (accepted && accepted.length > 0) {
-                    const paper = accepted.find(p => p.id === articleId) || accepted[0];
-                    articleId = paper.id;
-                    const abstract = String(paper.abstract || "");
-                    const safeAbstractHtml = abstract.length > 650
-                        ? escapeHtml(abstract.slice(0, 650)) + "<b>... Read More</b>"
-                        : escapeHtml(abstract);
-                    if (art_week_title) art_week_title.innerText = paper.title || "";
-                    if (art_week_desc) {
-                        art_week_desc.innerHTML = safeAbstractHtml;
-                    }
-                    if (art_week_title_mobile) art_week_title_mobile.innerText = paper.title || "";
-                    if (art_week_desc_mobile) {
-                        art_week_desc_mobile.innerHTML = safeAbstractHtml;
-                    }
-                }
-            } catch(err) {
-                console.warn("Could not load article of the week:", err);
-            }
-        }
-
-        loadArticleOfWeek();
-
-        document.getElementById("art-week")?.addEventListener("click", () => {
-            if (articleId) window.location.href = `/paper.html?id=${articleId}`;
-        });
-
-        document.getElementById("art-week-mobile")?.addEventListener("click", () => {
-            if (articleId) window.location.href = `/paper.html?id=${articleId}`;
-        });
-
-        // Search options
-        const searchBox = document.getElementById("searchBox");
-        const suggestions = document.getElementById("suggestions");
-        const searchBoxMobile = document.getElementById("searchBox-mobile");
-        const suggestionsMobile = document.getElementById("suggestions-mobile");
-
-        function setupSearch(inputEl, suggestionsEl) {
-            if (!inputEl || !suggestionsEl) return;
-            inputEl.addEventListener("input", () => {
-                const value = inputEl.value.toLowerCase();
-                suggestionsEl.innerHTML = "";
-                if (value === "") return;
-
-                const matches = (typeof options !== "undefined" ? options : []).filter(item =>
-                    item.toLowerCase().includes(value)
-                );
-
-                matches.forEach(match => {
-                    const div = document.createElement("div");
-                    div.classList.add("suggestion-item");
-                    div.textContent = match;
-
-                    div.addEventListener("click", () => {
-                        window.location.href = `/search.html?sub=${encodeURIComponent(match)}`;
-                    });
-
-                    suggestionsEl.appendChild(div);
-                });
-            });
-        }
-
-        function profile() {
-            if (!currentUser) {
-                alert("You must be logged in");
-                window.location.href = "/login.html";
-                return;
-            }
-            window.location.href = `/profile.html?id=${currentUser.uid}`;
-        }
-
-        function publish() {
-            window.location.href = "/pwu.html";
-        }
-
-        function about() {
-            window.location.href = "/about.html";
-        }
-
-        window.profile = profile;
-        window.publish = publish;
-        window.about = about;
-
-        setupSearch(searchBox, suggestions);
-        setupSearch(searchBoxMobile, suggestionsMobile);
     </script>
 </body>
 </html>
