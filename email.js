@@ -1,7 +1,10 @@
 // email.js
 // Dispatches automated transactional emails through the Apps Script bridge (Zoho / ZeptoMail)
+import { isValidEmail, sanitizeText } from './security.js';
+
 let APPS_SCRIPT_URL = '';
 let APPS_SCRIPT_SECRET = '';
+const ALLOWED_EMAIL_TYPES = new Set(['registration', 'submission', 'approval', 'denial']);
 
 try {
   const config = await import('./config.js');
@@ -12,8 +15,13 @@ try {
 }
 
 async function dispatchEmail(emailType, recipient, data = {}) {
-  if (!recipient) {
-    console.warn("No recipient provided for automated email:", emailType);
+  const cleanRecipient = sanitizeText(recipient, 254);
+  if (!cleanRecipient || !isValidEmail(cleanRecipient)) {
+    console.warn("Invalid or missing recipient for automated email:", emailType);
+    return;
+  }
+  if (!ALLOWED_EMAIL_TYPES.has(emailType)) {
+    console.warn("Blocked disallowed email type:", emailType);
     return;
   }
   if (!APPS_SCRIPT_URL) {
@@ -29,14 +37,14 @@ async function dispatchEmail(emailType, recipient, data = {}) {
         secret: APPS_SCRIPT_SECRET,
         action: 'send_email',
         emailType,
-        recipient,
+        recipient: cleanRecipient,
         data
       })
     });
     const result = await res.json();
     return result;
   } catch (err) {
-    console.warn(`Error dispatching ${emailType} email to ${recipient}:`, err);
+    console.warn(`Error dispatching ${emailType} email:`, err);
     return { error: err.message };
   }
 }

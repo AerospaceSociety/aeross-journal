@@ -1,8 +1,16 @@
 node_modules/
 firebase_guide/
+.git/
+.github/
 .env
 .env.local
 config.js
+config.example.js
+generate-config.js
+package.json
+vercel.json
+wrangler.jsonc
+LICENSE
 testing.html
 *.log
 .DS_Store

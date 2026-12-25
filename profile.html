@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>Profile</title>
     <link rel="stylesheet" href="main.css">
 
@@ -58,6 +59,7 @@
 import { watchAuth, logout as apiLogout } from './auth.js';
 import { getUserProfile, updateUserProfile } from './users.js';
 import { getPapersByAuthor } from './papers.js';
+import { escapeHtml, isValidOrcid } from './security.js';
 
 const params = new URLSearchParams(window.location.search);
 let profileId = params.get("id");
@@ -109,52 +111,68 @@ async function loadProfile() {
         document.getElementById("profile").innerHTML = `
             <a href="/index.html">Back to Home Page</a>
             <h2>Author Profile</h2>
-            <p><b>Aeross Journal ID:</b> ${profileId}</p>
+            <p><b>Aeross Journal ID:</b> ${escapeHtml(profileId)}</p>
             <p style="color: #666;">Unable to load profile metadata. (If you are the admin, ensure the updated firestore.rules allow public read on /users).</p>
         `;
     } else {
         const isOwner = authUser && authUser.uid === profileId;
-        const isEditor = user.editor === true || user.across === true || user.aeross === true;
+        const isSuperAdmin = user.super_admin === true || user.admin === true;
+        const isEditor = isSuperAdmin || user.editor === true || user.chief_editor === true || user.across === true || user.aeross === true;
+        const orcidClean = String(user.orcid || "").trim();
+        const orcidHtml = isValidOrcid(orcidClean)
+            ? `<a href="https://orcid.org/${encodeURIComponent(orcidClean)}" target="_blank" rel="noopener noreferrer">${escapeHtml(orcidClean)}</a>`
+            : `<span>${escapeHtml(orcidClean || "Not specified")}</span>`;
 
         document.getElementById("profile").innerHTML = `
             <a href="/index.html">Back to Home Page</a>
-            <h1 id="name">${user.name || "Author"}</h1>
+            <h1 id="name">${escapeHtml(user.name || "Author")}</h1>
             ${
-                isEditor
-                ? `<a href="/approval.html"><b>Aeross Member</b></a>`
+                isSuperAdmin
+                ? `<p><a href="/admin.html"><b>Super Admin Dashboard</b></a> &nbsp;|&nbsp; <a href="/approval.html"><b>Editor Desk</b></a></p>`
+                : isEditor
+                ? `<p><a href="/approval.html"><b>Editor Desk</b></a></p>`
                 : ""
             }
-            <p id="institute"><b>Institute:</b> ${user.institution || "Not specified"}</p>
+            <p id="institute"><b>Institute:</b> ${escapeHtml(user.institution || "Not specified")}</p>
             ${
-                authUser && user.email
-                ? `<p id="email"><b>Email:</b> ${user.email}</p>`
+                (isOwner || isEditor) && user.email
+                ? `<p id="email"><b>Email:</b> ${escapeHtml(user.email)}</p>`
                 : ""
             }
             
             ${
                 !isOwner
-                ? `<p id="field"><b>Primary Field:</b> ${user.primary_field || "Not specified"}</p>`
+                ? `<p id="field"><b>Primary Field:</b> ${escapeHtml(user.primary_field || "Not specified")}</p>`
                 : `
                     <b>Primary Field:</b> 
-                    <input type="text" id="searchBox" name="searchBox" placeholder="Search subjects..." autocomplete="off" value="${user.primary_field || ""}">
+                    <input type="text" id="searchBox" name="searchBox" placeholder="Search subjects..." autocomplete="off" maxlength="120">
                     <div class="suggestions" id="suggestions"></div>
                 `
             }
-            <p id="orcid"><b>ORCID:</b> <a href="https://orcid.org/${user.orcid}" target="_blank">${user.orcid || ""}</a></p>
-            <button onclick="navigator.clipboard.writeText('${profileId}')"><p><b>Aeross Journal ID:</b> ${profileId}</p></button>
-            <p id="dob"><b>Date of Birth:</b> ${user.birthdate ? user.birthdate.split(" ")[0] : "Not specified"}</p>
+            <p id="orcid"><b>ORCID:</b> ${orcidHtml}</p>
+            <button type="button" id="copyProfileIdBtn"><p><b>Aeross Journal ID:</b> ${escapeHtml(profileId)}</p></button>
+            <p id="dob"><b>Date of Birth:</b> ${escapeHtml(user.birthdate ? String(user.birthdate).split(" ")[0] : "Not specified")}</p>
 
             ${
                 isOwner
-                ? `<button onclick="logout()" id="logout">Logout</button>`
+                ? `<button type="button" id="logout">Logout</button>`
                 : ""
             }
-            <button id="support" onclick="window.location.href = 'mailto:journal@aeross.org'">Support</button>
+            <button type="button" id="support">Support</button>
         `;
+
+        document.getElementById("copyProfileIdBtn")?.addEventListener("click", () => {
+            navigator.clipboard.writeText(profileId).catch(() => {});
+        });
+        document.getElementById("logout")?.addEventListener("click", handleLogout);
+        document.getElementById("support")?.addEventListener("click", () => {
+            window.location.href = 'mailto:journal@aeross.org';
+        });
 
         if (isOwner) {
             const searchBox = document.getElementById("searchBox");
             const suggestions = document.getElementById("suggestions");
+            if (searchBox) searchBox.value = user.primary_field || "";
             setupSearch(searchBox, suggestions);
         }
     }
@@ -176,27 +194,28 @@ async function loadProfile() {
             if (Array.isArray(paper.authorNames) && paper.authorNames.length > 0) {
                 authorsHTML = paper.authorNames.map((name, i) => {
                     const aId = Array.isArray(paper.authorIds) ? paper.authorIds[i] : null;
-                    return aId ? `<a href="profile.html?id=${aId}">${name}</a>` : name;
+                    return aId ? `<a href="profile.html?id=${encodeURIComponent(aId)}">${escapeHtml(name)}</a>` : escapeHtml(name);
                 }).join(", ");
             } else if (paper.authorName) {
                 authorsHTML = paper.authorId
-                    ? `<a href="profile.html?id=${paper.authorId}">${paper.authorName}</a>`
-                    : paper.authorName;
+                    ? `<a href="profile.html?id=${encodeURIComponent(paper.authorId)}">${escapeHtml(paper.authorName)}</a>`
+                    : escapeHtml(paper.authorName);
             }
 
-            const abstractText = paper.abstract || "";
+            const abstractText = String(paper.abstract || "");
+            const abstractHtml = abstractText.length > 650
+                ? escapeHtml(abstractText.slice(0, 650)) + "<b>... Read More</b>"
+                : escapeHtml(abstractText);
 
             papersContainer.innerHTML += `
-                <a class="paper-link" href="paper.html?id=${paper.id}">
+                <a class="paper-link" href="paper.html?id=${encodeURIComponent(paper.id)}">
                     <div class="paper-card">
-                        <h2>${paper.title || "Untitled"}</h2>
+                        <h2>${escapeHtml(paper.title || "Untitled")}</h2>
                         <div class="authors">
                             ${authorsHTML}
                         </div>
-                        <p class="abstract"><b>Abstract:</b> ${abstractText.length > 650
-                            ? abstractText.slice(0, 650) + "<b>... Read More</b>"
-                            : abstractText}</p>
-                        <p><b>Field:</b> ${paper.field || ""}</p>
+                        <p class="abstract"><b>Abstract:</b> ${abstractHtml}</p>
+                        <p><b>Field:</b> ${escapeHtml(paper.field || "")}</p>
                     </div>
                 </a>
             `;

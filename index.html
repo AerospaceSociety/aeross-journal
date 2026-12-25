@@ -4,9 +4,9 @@
     <meta charset='utf-8'>
     <meta name='viewport' content='width=device-width, initial-scale=1'>
     <title>Aeross Journal</title>
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <link rel='stylesheet' href='main.css'>
     <link rel='stylesheet' href='style_mobile.css'>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
     <link rel="icon" type="image/x-icon" href="images/favi.png">
     <style>
         .mobile {
@@ -133,6 +133,9 @@
     <script type="module">
         import { getPaper, getAcceptedPapers } from './papers.js';
         import { watchAuth } from './auth.js';
+        import { db } from './firebase-config.js';
+        import { doc, getDoc } from 'https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js';
+        import { escapeHtml } from './security.js';
 
         const art_week_desc = document.getElementById("art-week-desc");
         const art_week_title = document.getElementById("art-week-title");
@@ -149,22 +152,30 @@
 
         async function loadArticleOfWeek() {
             try {
+                try {
+                    const siteSnap = await getDoc(doc(db, 'settings', 'site'));
+                    if (siteSnap.exists() && siteSnap.data().featuredPaperId) {
+                        articleId = siteSnap.data().featuredPaperId;
+                    }
+                } catch (cfgErr) {
+                    console.warn("Using default Article of the Week:", cfgErr);
+                }
+
                 const accepted = await getAcceptedPapers();
                 if (accepted && accepted.length > 0) {
                     const paper = accepted.find(p => p.id === articleId) || accepted[0];
                     articleId = paper.id;
                     const abstract = String(paper.abstract || "");
+                    const safeAbstractHtml = abstract.length > 650
+                        ? escapeHtml(abstract.slice(0, 650)) + "<b>... Read More</b>"
+                        : escapeHtml(abstract);
                     if (art_week_title) art_week_title.innerText = paper.title || "";
                     if (art_week_desc) {
-                        art_week_desc.innerHTML = abstract.length > 650
-                            ? abstract.slice(0, 650) + "<b>... Read More</b>"
-                            : abstract;
+                        art_week_desc.innerHTML = safeAbstractHtml;
                     }
                     if (art_week_title_mobile) art_week_title_mobile.innerText = paper.title || "";
                     if (art_week_desc_mobile) {
-                        art_week_desc_mobile.innerHTML = abstract.length > 650
-                            ? abstract.slice(0, 650) + "<b>... Read More</b>"
-                            : abstract;
+                        art_week_desc_mobile.innerHTML = safeAbstractHtml;
                     }
                 }
             } catch(err) {

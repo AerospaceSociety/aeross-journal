@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>Login</title>
     <link rel="stylesheet" href="main.css">
 <style>
@@ -39,10 +40,10 @@
 
     <form id="loginForm">
 
-        <input type="email" name="email" placeholder="Email" required>
+        <input type="email" name="email" placeholder="Email" maxlength="254" autocomplete="email" required>
         <br>
-        <input type="password" name="password" placeholder="Password" required>
-        <p onclick="reset()">Forgot Password?</p>
+        <input type="password" name="password" placeholder="Password" maxlength="128" autocomplete="current-password" required>
+        <p id="resetLink" style="cursor:pointer;">Forgot Password?</p>
         <br>
         <button type="submit">Login</button>
 
@@ -70,10 +71,10 @@ async function reset() {
         alert("If an account with that email exists, a password reset email has been sent.");
     } catch (err) {
         console.error(err);
-        alert("Unable to send password reset email: " + (err.message || err));
+        alert("Unable to send password reset email. Please check the address and try again.");
     }
 }
-window.reset = reset;
+document.getElementById("resetLink")?.addEventListener("click", reset);
 
 form.addEventListener("submit", async (e) => {
     e.preventDefault();

@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>Create Account</title>
     <link rel="stylesheet" href="main.css">
     <link rel='stylesheet' href='style_mobile.css'>
@@ -40,27 +41,27 @@
 
     <form id="signupForm">
         <b>Full Name</b>
-        <input type="text" name="name" placeholder="Name" required>
+        <input type="text" name="name" placeholder="Name" maxlength="120" autocomplete="name" required>
         <br>
         <b>Email</b>
-        <input type="email" name="email" placeholder="Email" required>
+        <input type="email" name="email" placeholder="Email" maxlength="254" autocomplete="email" required>
         <br>
         <b>Password</b>
-        <input type="password" name="password" placeholder="Password (8 characters or more)" required>
+        <input type="password" name="password" placeholder="Password (8 characters or more)" minlength="8" maxlength="128" autocomplete="new-password" required>
         <br>
         <!-- Birthdate Field -->
         <b>Date of Birth</b>
         <input type="date" name="birthdate" placeholder="Date of Birth" required>
         <br>
         <b>Name of Institution</b>
-        <input type="text" name="institution" placeholder="Institution" required>
+        <input type="text" name="institution" placeholder="Institution" maxlength="200" autocomplete="organization" required>
         <br>
         <b>ORCID - </b><i>Please ensure you include the hyphens while entering your ORCID</i>
-        <input type="text" name="orcid" placeholder="ORCID (0000-0000-0000-0000)" pattern="^\d{4}-\d{4}-\d{4}-\d{4}$" required>
+        <input type="text" name="orcid" placeholder="ORCID (0000-0000-0000-0000)" pattern="^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$" maxlength="19" required>
         <br>
         <b>Primary Field of Study</b>
         <div class="genrens">
-            <input type="text" id="searchBox" name="searchBox" placeholder="Search subjects..." autocomplete="off">
+            <input type="text" id="searchBox" name="searchBox" placeholder="Search subjects..." maxlength="120" autocomplete="off">
             <div class="suggestions" id="suggestions"></div>
         </div>
         <br>
@@ -134,12 +135,11 @@ form.addEventListener("submit", async (e) => {
 
         // Trigger automated welcome email via Apps Script Zoho bridge
         try {
-            const emailRes = await sendRegistrationEmail({
+            await sendRegistrationEmail({
                 email,
                 name,
                 uid: user ? user.uid : ''
             });
-            console.log("Welcome email response:", emailRes);
         } catch(mailErr) {
             console.warn("Could not dispatch welcome email:", mailErr);
         }

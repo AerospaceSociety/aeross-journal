@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>Search Papers</title>
 
     <link rel="stylesheet" href="main.css">
@@ -163,6 +164,7 @@
 <script src="main.js"></script>
 <script type="module">
 import { getPapersByField, getAcceptedPapers } from './papers.js';
+import { escapeHtml } from './security.js';
 
 const params = new URLSearchParams(window.location.search);
 const category = params.get("sub") || "";
@@ -218,31 +220,32 @@ function renderPapers(papers) {
         if (Array.isArray(paper.authorNames) && paper.authorNames.length > 0) {
             authorsHTML = paper.authorNames.map((name, i) => {
                 const authorId = Array.isArray(paper.authorIds) ? paper.authorIds[i] : null;
-                return authorId 
-                    ? `<a href="profile.html?id=${authorId}">${name}</a>`
-                    : `<span>${name}</span>`;
+                return authorId
+                    ? `<a href="profile.html?id=${encodeURIComponent(authorId)}">${escapeHtml(name)}</a>`
+                    : `<span>${escapeHtml(name)}</span>`;
             }).join(", ");
         } else if (paper.authorName) {
             authorsHTML = paper.authorId
-                ? `<a href="profile.html?id=${paper.authorId}">${paper.authorName}</a>`
-                : `<span>${paper.authorName}</span>`;
+                ? `<a href="profile.html?id=${encodeURIComponent(paper.authorId)}">${escapeHtml(paper.authorName)}</a>`
+                : `<span>${escapeHtml(paper.authorName)}</span>`;
         }
 
-        const abstractText = paper.abstract || "";
+        const abstractText = String(paper.abstract || "");
+        const abstractHtml = abstractText.length > 650
+            ? escapeHtml(abstractText.slice(0, 650)) + "<b>... Read More</b>"
+            : escapeHtml(abstractText);
 
         container.innerHTML += `
-            <a class="paper-link" href="paper.html?id=${paper.id}">
+            <a class="paper-link" href="paper.html?id=${encodeURIComponent(paper.id)}">
                 <div class="paper-card">
-                    <h2 class="paper-title">${paper.title || "Untitled"}</h2>
+                    <h2 class="paper-title">${escapeHtml(paper.title || "Untitled")}</h2>
                     <div class="authors">
                         ${authorsHTML}
                     </div>
-                    <p class="abstract">${abstractText.length > 650
-                        ? abstractText.slice(0, 650) + "<b>... Read More</b>"
-                        : abstractText}</p>
+                    <p class="abstract">${abstractHtml}</p>
                     <p class="field">
                         <strong>Field:</strong>
-                        ${paper.field || "Uncategorized"}
+                        ${escapeHtml(paper.field || "Uncategorized")}
                     </p>
                 </div>
             </a>

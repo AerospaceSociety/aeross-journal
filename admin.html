@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Super Admin Desk — AEROSS Journal</title>
+  <link rel="icon" type="image/png" href="images/favi.png">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <!-- Auth Loading State -->
+  <div id="authLoading" class="gate-screen">
+    <div class="gate-card gate-card--compact">
+      <div class="brand-mark brand-mark--inline">
+        <span class="brand-mark__word">AEROSS</span>
+        <span class="brand-mark__sub">Super Admin Desk</span>
+      </div>
+      <div class="loading-bar" aria-hidden="true"></div>
+      <p class="muted">Checking editorial credentials…</p>
+    </div>
+  </div>
+
+  <!-- Sign-In Gate -->
+  <div id="authLogin" class="gate-screen" hidden>
+    <div class="gate-card">
+      <div class="gate-brand">
+        <div class="brand-mark__word">AEROSS JOURNAL</div>
+        <div class="brand-mark__sub">Super Admin Root Dashboard</div>
+      </div>
+      <div class="gate-body">
+        <h1>Sign in</h1>
+        <p class="muted">Super Admin account required for user roles, subject assignments, site settings, and full system access. Editors should use the <a href="/approval.html">Editor Desk</a>.</p>
+        <form id="adminLoginForm" class="stack" autocomplete="on">
+          <label class="field">
+            <span>Email</span>
+            <input type="email" id="loginEmail" name="email" placeholder="editor@aeross.org" required autocomplete="email">
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input type="password" id="loginPassword" name="password" placeholder="Password" required autocomplete="current-password">
+          </label>
+          <div id="loginError" class="inline-alert inline-alert--danger" role="alert" hidden></div>
+          <button type="submit" id="loginSubmitBtn" class="btn btn--primary btn--full">Sign in to Admin Desk</button>
+        </form>
+        <div class="gate-footer">
+          <button type="button" id="loginResetBtn" class="btn-link">Forgot password?</button>
+          <a href="/index.html" class="btn-link">Back to journal</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Access Denied Gate -->
+  <div id="authDenied" class="gate-screen" hidden>
+    <div class="gate-card">
+      <div class="gate-brand gate-brand--ink">
+        <div class="brand-mark__word">AEROSS JOURNAL</div>
+        <div class="brand-mark__sub">Access Restricted</div>
+      </div>
+      <div class="gate-body">
+        <h1 id="deniedTitle">Super Admin access required</h1>
+        <p id="deniedMessage" class="muted">
+          You are signed in as <strong id="deniedEmail">—</strong>, which does not currently have
+          <code>super_admin</code> or <code>admin</code> set to <code>true</code> in Firestore.
+        </p>
+        <div class="uid-box">
+          <span class="uid-box__label">Your UID</span>
+          <code id="deniedUid">—</code>
+          <button type="button" id="copyDeniedUidBtn" class="btn btn--ghost btn--sm">Copy</button>
+        </div>
+        <ol class="steps-note">
+          <li><strong>Subject or Chief Editors:</strong> use the <strong>Editor Desk</strong> to review pending approvals and papers in your assigned subjects.</li>
+          <li><strong>Root owners:</strong> set <code>super_admin</code> (boolean <code>true</code>) on <code>users/{uid}</code> in Firebase Console, then click Check again.</li>
+        </ol>
+        <div class="gate-actions">
+          <a id="openEditorDeskBtn" class="btn btn--primary" href="/approval.html" hidden>Open Editor Desk</a>
+          <a class="btn btn--secondary" href="https://console.firebase.google.com/project/aeross-journal/firestore/databases/-default-/data/~2Fusers" target="_blank" rel="noopener noreferrer">Open Firestore Console</a>
+          <button type="button" id="deniedRetryBtn" class="btn btn--secondary">Check again</button>
+          <button type="button" id="deniedLogoutBtn" class="btn btn--ghost">Sign out</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Admin Application -->
+  <div id="appShell" class="app-shell" hidden>
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="backdrop" hidden></div>
+
+    <!-- Left Navigation Rail -->
+    <aside id="sidebar" class="sidebar" aria-label="Admin navigation">
+      <div class="sidebar__brand">
+        <a href="/index.html" class="sidebar__brand-link" title="Open AEROSS Journal">
+          <span class="sidebar__brand-title">AEROSS JOURNAL</span>
+          <span class="sidebar__brand-sub">Super Admin Desk</span>
+        </a>
+        <button type="button" id="closeSidebarBtn" class="icon-btn sidebar__close" aria-label="Close navigation">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <nav class="nav" aria-label="Dashboard sections">
+        <button type="button" class="nav__item is-active" data-view="overview">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Overview</span>
+        </button>
+        <button type="button" class="nav__item" data-view="papers">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>
+          <span>Papers</span>
+          <span id="navPendingBadge" class="nav__badge" hidden>0</span>
+        </button>
+        <button type="button" class="nav__item" data-view="users">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Users</span>
+          <span id="navUsersBadge" class="nav__count">0</span>
+        </button>
+        <button type="button" class="nav__item" data-view="settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings</span>
+        </button>
+        <button type="button" class="nav__item" data-view="activity">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg>
+          <span>Activity log</span>
+        </button>
+      </nav>
+
+      <div class="sidebar__links">
+        <a href="/approval.html" class="sidebar__ext">Editor Desk</a>
+        <a href="/index.html" class="sidebar__ext">Open journal</a>
+        <a href="https://console.firebase.google.com/project/aeross-journal/overview" target="_blank" rel="noopener noreferrer" class="sidebar__ext">Firebase Console</a>
+      </div>
+
+      <div class="sidebar__account">
+        <div class="account-meta">
+          <div id="adminAccountName" class="account-meta__name">Editor</div>
+          <div id="adminAccountRole" class="account-meta__role">aeross-journal</div>
+        </div>
+        <button type="button" id="logoutBtn" class="btn btn--ghost btn--sm">Sign out</button>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="main-col">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar__left">
+          <button type="button" id="openSidebarBtn" class="icon-btn topbar__menu" aria-label="Open navigation">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          </button>
+          <div>
+            <h1 id="viewTitle" class="topbar__title">Overview</h1>
+            <p id="viewSubtitle" class="topbar__subtitle">Editorial status for aeross-journal</p>
+          </div>
+        </div>
+        <div class="topbar__actions">
+          <span id="lastSyncedLabel" class="sync-label" title="Last Firestore refresh">Not synced</span>
+          <button type="button" id="refreshBtn" class="btn btn--secondary btn--sm">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+            <span>Refresh</span>
+          </button>
+          <button type="button" id="addPaperBtn" class="btn btn--primary btn--sm">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Add paper</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Rules Warning Banner (shown only if Firestore blocks an admin read/write) -->
+      <div id="rulesBanner" class="rules-banner" hidden>
+        <div>
+          <strong>Firestore rules need updating.</strong>
+          <span id="rulesBannerText">Some admin actions are blocked by your current security rules.</span>
+        </div>
+        <button type="button" id="rulesBannerBtn" class="btn btn--secondary btn--sm">View rules</button>
+      </div>
+
+      <!-- Data Load Error Banner -->
+      <div id="errorBanner" class="error-banner" role="alert" hidden>
+        <span id="errorBannerText"></span>
+        <button type="button" id="dismissErrorBtn" class="icon-btn" aria-label="Dismiss error">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <main class="workspace">
+        <!-- ==================== OVERVIEW VIEW ==================== -->
+        <section id="view-overview" class="view is-active" aria-labelledby="viewTitle">
+          <!-- Single hairline-divided ledger bar -->
+          <div class="ledger" role="region" aria-label="Journal totals">
+            <button type="button" class="ledger__cell" data-jump="papers:pending">
+              <span class="ledger__label">Pending review</span>
+              <span id="statPending" class="ledger__value ledger__value--warn">–</span>
+              <span class="ledger__hint">Awaiting decision</span>
+            </button>
+            <button type="button" class="ledger__cell" data-jump="papers:published">
+              <span class="ledger__label">Published papers</span>
+              <span id="statPublished" class="ledger__value">–</span>
+              <span id="statTotalPapers" class="ledger__hint">0 total submissions</span>
+            </button>
+            <button type="button" class="ledger__cell" data-jump="users:all">
+              <span class="ledger__label">Registered users</span>
+              <span id="statUsers" class="ledger__value">–</span>
+              <span id="statVerifiedUsers" class="ledger__hint">0 verified</span>
+            </button>
+            <button type="button" class="ledger__cell" data-jump="users:editors">
+              <span class="ledger__label">Editorial team</span>
+              <span id="statEditors" class="ledger__value">–</span>
+              <span class="ledger__hint">Admins &amp; editors</span>
+            </button>
+          </div>
+
+          <div class="overview-grid">
+            <!-- Left: Approval Queue -->
+            <div class="sheet">
+              <div class="sheet__head">
+                <div>
+                  <h2>Approval queue</h2>
+                  <p class="sheet__sub">Submissions waiting for editorial decision</p>
+                </div>
+                <button type="button" class="btn-link" data-jump="papers:pending">View all papers</button>
+              </div>
+              <div id="overviewQueue" class="queue-list"></div>
+            </div>
+
+            <!-- Right: Featured Article + Subject Breakdown -->
+            <div class="stack-lg">
+              <div class="sheet">
+                <div class="sheet__head">
+                  <div>
+                    <h2>Article of the week</h2>
+                    <p class="sheet__sub">Displayed on the homepage</p>
+                  </div>
+                  <button type="button" class="btn-link" data-jump="settings">Change</button>
+                </div>
+                <div id="overviewFeatured" class="featured-preview"></div>
+              </div>
+
+              <div class="sheet">
+                <div class="sheet__head">
+                  <div>
+                    <h2>Top fields</h2>
+                    <p class="sheet__sub">Distribution across all papers</p>
+                  </div>
+                </div>
+                <div id="overviewFields" class="bars-list"></div>
+              </div>
+
+              <div class="sheet">
+                <div class="sheet__head">
+                  <div>
+                    <h2>Recent activity</h2>
+                    <p class="sheet__sub">Latest administrative actions</p>
+                  </div>
+                  <button type="button" class="btn-link" data-jump="activity">Full log</button>
+                </div>
+                <div id="overviewActivity" class="activity-mini"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== PAPERS VIEW ==================== -->
+        <section id="view-papers" class="view" hidden>
+          <div class="sheet">
+            <div class="toolbar">
+              <div class="segmented" role="tablist" aria-label="Filter papers by status">
+                <button type="button" class="segmented__btn is-active" data-paper-filter="all">All <span id="countPapersAll">0</span></button>
+                <button type="button" class="segmented__btn" data-paper-filter="pending">Pending <span id="countPapersPending">0</span></button>
+                <button type="button" class="segmented__btn" data-paper-filter="published">Published <span id="countPapersPublished">0</span></button>
+              </div>
+
+              <div class="toolbar__controls">
+                <input type="search" id="paperSearch" class="control-input" placeholder="Search title, author, field, ID…" aria-label="Search papers">
+                <select id="paperFieldFilter" class="control-select" aria-label="Filter by field">
+                  <option value="">All fields</option>
+                </select>
+                <select id="paperSort" class="control-select" aria-label="Sort papers">
+                  <option value="newest">Newest first</option>
+                  <option value="oldest">Oldest first</option>
+                  <option value="title">Title A–Z</option>
+                  <option value="field">Field A–Z</option>
+                </select>
+                <button type="button" id="exportPapersCsvBtn" class="btn btn--secondary btn--sm">Export CSV</button>
+              </div>
+            </div>
+
+            <!-- Bulk Actions Bar -->
+            <div id="papersBulkBar" class="bulk-bar" hidden>
+              <span><strong id="papersSelectedCount">0</strong> selected</span>
+              <div class="bulk-bar__actions">
+                <button type="button" id="bulkApproveBtn" class="btn btn--ok btn--sm">Approve</button>
+                <button type="button" id="bulkUnpublishBtn" class="btn btn--secondary btn--sm">Move to pending</button>
+                <button type="button" id="bulkDeleteBtn" class="btn btn--danger btn--sm">Delete</button>
+                <button type="button" id="bulkClearBtn" class="btn btn--ghost btn--sm">Clear</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th class="col-check"><input type="checkbox" id="selectAllPapers" aria-label="Select all visible papers"></th>
+                    <th>Paper</th>
+                    <th>Authors</th>
+                    <th>Field</th>
+                    <th>Status</th>
+                    <th>Submitted</th>
+                    <th class="col-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="papersTableBody"></tbody>
+              </table>
+            </div>
+            <div id="papersFooter" class="sheet__foot"></div>
+          </div>
+        </section>
+
+        <!-- ==================== USERS VIEW ==================== -->
+        <section id="view-users" class="view" hidden>
+          <div class="sheet">
+            <div class="toolbar">
+              <div class="segmented" role="tablist" aria-label="Filter users by role">
+                <button type="button" class="segmented__btn is-active" data-user-filter="all">All <span id="countUsersAll">0</span></button>
+                <button type="button" class="segmented__btn" data-user-filter="admins">Super Admins <span id="countUsersAdmins">0</span></button>
+                <button type="button" class="segmented__btn" data-user-filter="editors">Editors <span id="countUsersEditors">0</span></button>
+                <button type="button" class="segmented__btn" data-user-filter="verified">Verified <span id="countUsersVerified">0</span></button>
+                <button type="button" class="segmented__btn" data-user-filter="authors">Authors <span id="countUsersAuthors">0</span></button>
+              </div>
+
+              <div class="toolbar__controls">
+                <input type="search" id="userSearch" class="control-input" placeholder="Search name, email, institution, UID…" aria-label="Search users">
+                <select id="userSort" class="control-select" aria-label="Sort users">
+                  <option value="newest">Newest first</option>
+                  <option value="name">Name A–Z</option>
+                  <option value="papers">Most papers</option>
+                </select>
+                <button type="button" id="exportUsersCsvBtn" class="btn btn--secondary btn--sm">Export CSV</button>
+                <a href="https://console.firebase.google.com/project/aeross-journal/authentication/users" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">Firebase Auth</a>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Institution</th>
+                    <th>Primary field</th>
+                    <th>Roles</th>
+                    <th>Papers</th>
+                    <th>Joined</th>
+                    <th class="col-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="usersTableBody"></tbody>
+              </table>
+            </div>
+            <div id="usersFooter" class="sheet__foot"></div>
+          </div>
+          <p class="footnote">
+            Note: Firebase client apps manage Firestore user documents (<code>users/{uid}</code>) and password-reset emails.
+            To create, disable, or permanently remove Firebase Authentication login credentials, use the
+            <a href="https://console.firebase.google.com/project/aeross-journal/authentication/users" target="_blank" rel="noopener noreferrer">Firebase Auth Console</a>.
+          </p>
+        </section>
+
+        <!-- ==================== SETTINGS VIEW ==================== -->
+        <section id="view-settings" class="view" hidden>
+          <div class="settings-grid">
+            <!-- Article of the Week -->
+            <div class="sheet sheet--padded">
+              <h2>Article of the week</h2>
+              <p class="muted">Select which published paper is featured prominently on <code>index.html</code>. Saved in Firestore at <code>settings/site</code>.</p>
+              <form id="featuredForm" class="stack">
+                <label class="field">
+                  <span>Featured paper</span>
+                  <select id="featuredPaperSelect" class="control-select control-select--full"></select>
+                </label>
+                <div class="row-actions">
+                  <button type="submit" class="btn btn--primary">Save featured article</button>
+                  <button type="button" id="clearFeaturedBtn" class="btn btn--secondary">Use automatic default</button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Firebase & Bridge Diagnostics -->
+            <div class="sheet sheet--padded">
+              <h2>Platform status</h2>
+              <p class="muted">Live connection checks against Firebase and the Apps Script email/Drive bridge.</p>
+              <dl id="diagnosticsList" class="diag-list"></dl>
+              <div class="row-actions">
+                <button type="button" id="runDiagnosticsBtn" class="btn btn--secondary btn--sm">Run check</button>
+                <a href="https://console.firebase.google.com/project/aeross-journal/firestore" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">Firestore</a>
+                <a href="https://console.firebase.google.com/project/aeross-journal/firestore/rules" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">Rules</a>
+                <a href="https://console.firebase.google.com/project/aeross-journal/authentication/users" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--sm">Auth</a>
+              </div>
+            </div>
+
+            <!-- Backups & Exports -->
+            <div class="sheet sheet--padded">
+              <h2>Data backups</h2>
+              <p class="muted">Download point-in-time snapshots of loaded Firestore collections for archival or auditing.</p>
+              <div class="row-actions">
+                <button type="button" id="exportAllJsonBtn" class="btn btn--primary btn--sm">Export JSON snapshot</button>
+                <button type="button" id="exportPapersCsvSettingsBtn" class="btn btn--secondary btn--sm">Papers CSV</button>
+                <button type="button" id="exportUsersCsvSettingsBtn" class="btn btn--secondary btn--sm">Users CSV</button>
+              </div>
+            </div>
+
+            <!-- Security Rules Reference -->
+            <div class="sheet sheet--padded settings-span-2">
+              <div class="sheet__head sheet__head--bare">
+                <div>
+                  <h2>Firestore security rules</h2>
+                  <p class="muted">Publish these rules in Firebase Console → Firestore Database → Rules to enable user role editing, profile deletion, featured article settings, and activity logging.</p>
+                </div>
+                <button type="button" id="copyRulesBtn" class="btn btn--secondary btn--sm">Copy rules</button>
+              </div>
+              <pre id="rulesPreview" class="code-block"><code></code></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== ACTIVITY LOG VIEW ==================== -->
+        <section id="view-activity" class="view" hidden>
+          <div class="sheet">
+            <div class="toolbar">
+              <div class="segmented" role="tablist" aria-label="Filter activity log">
+                <button type="button" class="segmented__btn is-active" data-log-filter="all">All</button>
+                <button type="button" class="segmented__btn" data-log-filter="paper">Papers</button>
+                <button type="button" class="segmented__btn" data-log-filter="user">Users</button>
+                <button type="button" class="segmented__btn" data-log-filter="email">Emails</button>
+                <button type="button" class="segmented__btn" data-log-filter="settings">Settings</button>
+              </div>
+              <div class="toolbar__controls">
+                <button type="button" id="refreshLogsBtn" class="btn btn--secondary btn--sm">Reload log</button>
+              </div>
+            </div>
+            <div id="activityStatusNote" class="inline-note" hidden></div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    <th>Action</th>
+                    <th>Details</th>
+                    <th>Target</th>
+                    <th>Actor</th>
+                  </tr>
+                </thead>
+                <tbody id="activityTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Slide-Over Drawer Backdrop -->
+  <div id="drawerBackdrop" class="backdrop backdrop--drawer" hidden></div>
+
+  <!-- Paper Inspect / Edit Drawer -->
+  <aside id="paperDrawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="paperDrawerTitle" hidden>
+    <div class="drawer__head">
+      <div>
+        <span id="paperDrawerBadge" class="badge">Paper</span>
+        <h2 id="paperDrawerTitle">Edit paper</h2>
+      </div>
+      <button type="button" class="icon-btn" data-close-drawer aria-label="Close drawer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <form id="paperEditForm" class="drawer__body stack" novalidate>
+      <div class="id-strip">
+        <span>Paper ID</span>
+        <code id="paperEditId">—</code>
+        <button type="button" id="copyPaperIdBtn" class="btn btn--ghost btn--sm">Copy</button>
+      </div>
+
+      <label class="field">
+        <span>Title</span>
+        <input type="text" id="paperEditTitle" required>
+      </label>
+
+      <label class="field">
+        <span>Academic field</span>
+        <input type="text" id="paperEditField" list="fieldsDatalist" placeholder="Search or enter field">
+      </label>
+
+      <label class="field">
+        <span>Abstract</span>
+        <textarea id="paperEditAbstract" rows="7"></textarea>
+      </label>
+
+      <div class="field">
+        <span>Authors</span>
+        <div id="paperAuthorsList" class="author-chips"></div>
+        <div class="author-add-row">
+          <input type="text" id="paperAddAuthorInput" list="usersDatalist" placeholder="Pick user or enter name / UID">
+          <button type="button" id="paperAddAuthorBtn" class="btn btn--secondary btn--sm">Add</button>
+        </div>
+      </div>
+
+      <label class="field">
+        <span>PDF view URL</span>
+        <input type="url" id="paperEditFileUrl" placeholder="https://drive.google.com/...">
+      </label>
+
+      <div class="field-row">
+        <label class="field">
+          <span>Download URL</span>
+          <input type="url" id="paperEditDownloadUrl" placeholder="https://drive.google.com/uc?...">
+        </label>
+        <label class="field">
+          <span>Drive file ID</span>
+          <input type="text" id="paperEditFileId" placeholder="Optional">
+        </label>
+      </div>
+
+      <div class="toggle-list">
+        <label class="toggle-row">
+          <div>
+            <strong>Published</strong>
+            <span>Visible to the public on index, search, and paper pages.</span>
+          </div>
+          <input type="checkbox" id="paperEditAccepted">
+        </label>
+        <label class="toggle-row">
+          <div>
+            <strong>Article of the week</strong>
+            <span>Feature this paper on the homepage (saved in <code>settings/site</code>).</span>
+          </div>
+          <input type="checkbox" id="paperEditFeatured">
+        </label>
+        <label class="toggle-row">
+          <div>
+            <strong>Notify primary author on status change</strong>
+            <span>Dispatches approval or rejection email via the Zoho bridge.</span>
+          </div>
+          <input type="checkbox" id="paperEditNotify" checked>
+        </label>
+      </div>
+
+      <div class="drawer__links">
+        <a id="paperOpenPdfLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--sm">Open PDF</a>
+        <a id="paperOpenPageLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--sm">Public page</a>
+        <button type="button" id="paperDeleteFromDrawerBtn" class="btn btn--danger btn--sm">Delete paper</button>
+      </div>
+    </form>
+    <div class="drawer__foot">
+      <button type="button" class="btn btn--ghost" data-close-drawer>Cancel</button>
+      <button type="button" id="paperSaveBtn" class="btn btn--primary">Save changes</button>
+    </div>
+  </aside>
+
+  <!-- User Inspect / Edit Drawer -->
+  <aside id="userDrawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="userDrawerTitle" hidden>
+    <div class="drawer__head">
+      <div>
+        <span class="badge">User profile</span>
+        <h2 id="userDrawerTitle">Edit user</h2>
+      </div>
+      <button type="button" class="icon-btn" data-close-drawer aria-label="Close drawer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <form id="userEditForm" class="drawer__body stack" novalidate>
+      <div class="id-strip">
+        <span>UID</span>
+        <code id="userEditId">—</code>
+        <button type="button" id="copyUserIdBtn" class="btn btn--ghost btn--sm">Copy</button>
+      </div>
+
+      <div class="field-row">
+        <label class="field">
+          <span>Full name</span>
+          <input type="text" id="userEditName" required>
+        </label>
+        <label class="field">
+          <span>Username</span>
+          <input type="text" id="userEditUsername">
+        </label>
+      </div>
+
+      <label class="field">
+        <span>Email (Firestore record)</span>
+        <input type="email" id="userEditEmail">
+        <small class="field__hint">Changing this updates the profile document only; Firebase Auth sign-in email stays unchanged.</small>
+      </label>
+
+      <div class="field-row">
+        <label class="field">
+          <span>Institution</span>
+          <input type="text" id="userEditInstitution">
+        </label>
+        <label class="field">
+          <span>Primary field</span>
+          <input type="text" id="userEditPrimaryField" list="fieldsDatalist">
+        </label>
+      </div>
+
+      <div class="field-row">
+        <label class="field">
+          <span>ORCID</span>
+          <input type="text" id="userEditOrcid" placeholder="0000-0000-0000-0000">
+        </label>
+        <label class="field">
+          <span>Date of birth</span>
+          <input type="date" id="userEditBirthdate">
+        </label>
+      </div>
+
+      <div class="field">
+        <span>Roles &amp; verification</span>
+        <div class="toggle-list">
+          <label class="toggle-row">
+            <div>
+              <strong>Verified author</strong>
+              <span>Marks account as reviewed and verified to publish.</span>
+            </div>
+            <input type="checkbox" id="userRoleVerified">
+          </label>
+          <label class="toggle-row">
+            <div>
+              <strong>Editor (subject-scoped)</strong>
+              <span>Access to Editor Desk for subjects assigned below.</span>
+            </div>
+            <input type="checkbox" id="userRoleEditor">
+          </label>
+          <label class="toggle-row">
+            <div>
+              <strong>Chief Editor (all subjects)</strong>
+              <span>Access to Editor Desk across all academic subjects (sets scope to <code>all</code>).</span>
+            </div>
+            <input type="checkbox" id="userRoleChiefEditor">
+          </label>
+          <label class="toggle-row">
+            <div>
+              <strong>Super Admin (root access)</strong>
+              <span>Full root access to this dashboard, roles, settings, and logs.</span>
+            </div>
+            <input type="checkbox" id="userRoleSuperAdmin">
+          </label>
+          <label class="toggle-row">
+            <div>
+              <strong>Legacy flag: admin</strong>
+              <span>Also grants Super Admin root access for backwards compatibility.</span>
+            </div>
+            <input type="checkbox" id="userRoleAdmin">
+          </label>
+          <label class="toggle-row">
+            <div>
+              <strong>Legacy flag: across</strong>
+              <span>Existing editorial flag (treated as Level 1 Editor).</span>
+            </div>
+            <input type="checkbox" id="userRoleAcross">
+          </label>
+          <label class="toggle-row">
+            <div>
+              <strong>Legacy flag: aeross</strong>
+              <span>Alternate editorial flag (treated as Level 1 Editor).</span>
+            </div>
+            <input type="checkbox" id="userRoleAeross">
+          </label>
+        </div>
+        <small id="selfLockWarning" class="field__hint" hidden>You are editing your own account; at least one Super Admin / admin flag remains locked on so you cannot lock yourself out.</small>
+      </div>
+
+      <div class="field" id="editorFieldsSection">
+        <span>Assigned editor subjects</span>
+        <div id="userEditorFieldsList" class="author-chips"></div>
+        <div class="author-add-row">
+          <input type="text" id="userAddEditorFieldInput" list="fieldsDatalist" placeholder="Add subject (e.g. Physics) or all">
+          <button type="button" id="userAddEditorFieldBtn" class="btn btn--secondary btn--sm">Add</button>
+          <button type="button" id="userSetAllFieldsBtn" class="btn btn--ghost btn--sm">All (Chief)</button>
+        </div>
+        <small class="field__hint">Editors can only view and approve papers matching these exact subjects in the Editor Desk unless Chief Editor is enabled.</small>
+      </div>
+
+      <div class="field">
+        <span>Authored papers</span>
+        <div id="userPapersList" class="mini-paper-list"></div>
+      </div>
+
+      <div class="field">
+        <span>Account actions</span>
+        <div class="drawer__links">
+          <a id="userOpenProfileLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--sm">Public profile</a>
+          <button type="button" id="userResetPwdBtn" class="btn btn--secondary btn--sm">Send password reset</button>
+          <button type="button" id="userWelcomeEmailBtn" class="btn btn--secondary btn--sm">Send welcome email</button>
+          <button type="button" id="userDeleteFromDrawerBtn" class="btn btn--danger btn--sm">Delete profile</button>
+        </div>
+      </div>
+    </form>
+    <div class="drawer__foot">
+      <button type="button" class="btn btn--ghost" data-close-drawer>Cancel</button>
+      <button type="button" id="userSaveBtn" class="btn btn--primary">Save changes</button>
+    </div>
+  </aside>
+
+  <!-- Create Paper Modal -->
+  <div id="createPaperModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="createPaperTitle" hidden>
+    <div class="modal__head">
+      <h2 id="createPaperTitle">Add paper record</h2>
+      <button type="button" class="icon-btn" data-close-modal="createPaperModal" aria-label="Close modal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <form id="createPaperForm" class="modal__body stack" novalidate>
+      <p class="muted">Creates a document directly in Firestore <code>papers</code>. To upload a new PDF through Google Drive, use <a href="/submit.html" target="_blank" rel="noopener noreferrer">submit.html</a>.</p>
+      <label class="field">
+        <span>Title</span>
+        <input type="text" id="newPaperTitle" required placeholder="Research paper title">
+      </label>
+      <label class="field">
+        <span>Academic field</span>
+        <input type="text" id="newPaperField" list="fieldsDatalist" placeholder="e.g. Aerospace Engineering">
+      </label>
+      <label class="field">
+        <span>Abstract</span>
+        <textarea id="newPaperAbstract" rows="4" placeholder="Paper abstract"></textarea>
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span>Primary author</span>
+          <input type="text" id="newPaperAuthor" list="usersDatalist" placeholder="Pick user or type name">
+        </label>
+        <label class="field">
+          <span>PDF URL</span>
+          <input type="url" id="newPaperFileUrl" placeholder="https://drive.google.com/...">
+        </label>
+      </div>
+      <label class="toggle-row">
+        <div>
+          <strong>Publish immediately</strong>
+          <span>Otherwise added to the pending approval queue.</span>
+        </div>
+        <input type="checkbox" id="newPaperAccepted">
+      </label>
+      <div class="modal__foot">
+        <button type="button" class="btn btn--ghost" data-close-modal="createPaperModal">Cancel</button>
+        <button type="submit" id="newPaperSubmitBtn" class="btn btn--primary">Create paper</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirmModal" class="modal modal--sm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" hidden>
+    <div class="modal__head">
+      <h2 id="confirmTitle">Confirm action</h2>
+      <button type="button" class="icon-btn" data-close-modal="confirmModal" aria-label="Close modal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal__body stack">
+      <p id="confirmMessage" class="muted"></p>
+      <label id="confirmCheckboxWrap" class="checkbox-row" hidden>
+        <input type="checkbox" id="confirmCheckbox">
+        <span id="confirmCheckboxLabel"></span>
+      </label>
+      <div class="modal__foot">
+        <button type="button" class="btn btn--ghost" data-close-modal="confirmModal">Cancel</button>
+        <button type="button" id="confirmAcceptBtn" class="btn btn--danger">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modalBackdrop" class="backdrop backdrop--modal" hidden></div>
+
+  <!-- Shared Datalists -->
+  <datalist id="fieldsDatalist"></datalist>
+  <datalist id="usersDatalist"></datalist>
+
+  <!-- Toast Stack -->
+  <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="main.js"></script>
+  <script type="module" src="admin.js"></script>
+</body>
+</html>

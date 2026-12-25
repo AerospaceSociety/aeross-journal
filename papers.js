@@ -6,6 +6,9 @@ import {
   collection, addDoc, doc, getDoc, getDocs, updateDoc, deleteDoc,
   query, where, orderBy, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js';
+import { sanitizeText, isPdfMagicBytes } from './security.js';
+
+const MAX_PDF_BYTES = 20 * 1024 * 1024; // 20 MB per pwu.html submission guidelines
 let APPS_SCRIPT_URL = '';
 let APPS_SCRIPT_SECRET = '';
 
@@ -47,27 +50,44 @@ async function uploadToDrive(file) {
   return result; // { fileId, fileUrl, downloadUrl }
 }
 
-// submit.html: upload PDF to Drive, then store document in Firestore
+// submit.html: validate PDF, upload to Drive, then store document in Firestore
 export async function submitPaper({ title, abstract, field, file, authorId, authorName, authorIds, authorNames }) {
+  if (!file) throw new Error('Please attach a PDF file.');
+  if (file.size > MAX_PDF_BYTES) {
+    throw new Error('PDF exceeds the 20 MB maximum file size.');
+  }
+  const lowerName = String(file.name || '').toLowerCase();
+  if ((file.type && file.type !== 'application/pdf') || !lowerName.endsWith('.pdf')) {
+    throw new Error('Only PDF files (.pdf) are accepted.');
+  }
+  if (!(await isPdfMagicBytes(file))) {
+    throw new Error('The selected file is not a valid PDF document.');
+  }
+
+  const cleanTitle = sanitizeText(title, 250);
+  const cleanAbstract = sanitizeText(abstract, 10000);
+  const cleanField = sanitizeText(field, 120) || 'Uncategorized';
+  if (!cleanTitle) throw new Error('Paper title is required.');
+
   const { fileId, fileUrl, downloadUrl } = await uploadToDrive(file);
 
   const finalAuthorIds = Array.isArray(authorIds) && authorIds.length > 0
-    ? [...new Set([authorId, ...authorIds].filter(Boolean))]
-    : [authorId];
+    ? [...new Set([authorId, ...authorIds].map(v => sanitizeText(v, 128)).filter(Boolean))].slice(0, 20)
+    : [sanitizeText(authorId, 128)];
 
   const finalAuthorNames = Array.isArray(authorNames) && authorNames.length > 0
-    ? authorNames.filter(Boolean)
-    : [authorName || 'Anonymous'];
+    ? authorNames.map(v => sanitizeText(v, 120)).filter(Boolean).slice(0, 20)
+    : [sanitizeText(authorName, 120) || 'Anonymous'];
 
   return addDoc(collection(db, 'papers'), {
-    title,
-    abstract,
-    field,
+    title: cleanTitle,
+    abstract: cleanAbstract,
+    field: cleanField,
     authorIds: finalAuthorIds,
     authorNames: finalAuthorNames,
-    fileId,
-    fileUrl,
-    downloadUrl,
+    fileId: sanitizeText(fileId, 128),
+    fileUrl: sanitizeText(fileUrl, 500),
+    downloadUrl: sanitizeText(downloadUrl, 500),
     accepted: false,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
@@ -207,4 +227,70 @@ export function approvePaper(id) {
 // approval.html: reject paper (deletes metadata record)
 export function rejectPaper(id) {
   return deleteDoc(doc(db, 'papers', id));
+}
+
+// admin.html: fetch all papers (pending + accepted), newest first
+export async function getAllPapers() {
+  try {
+    const q = query(collection(db, 'papers'), orderBy('createdAt', 'desc'));
+    const snap = await getDocs(q);
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (err) {
+    console.warn("Falling back to client-side sort for getAllPapers:", err);
+    const snap = await getDocs(collection(db, 'papers'));
+    const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    return list.sort((a, b) => {
+      const tA = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+      const tB = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+      return tB - tA;
+    });
+  }
+}
+
+// admin.html: update any paper fields (title, abstract, field, authors, URLs, accepted)
+export function updatePaper(id, data) {
+  return updateDoc(doc(db, 'papers', id), { ...data, updatedAt: serverTimestamp() });
+}
+
+// admin.html: create a paper metadata record directly (without Drive upload bridge)
+export function createPaperRecord(data) {
+  return addDoc(collection(db, 'papers'), {
+    title: data.title || 'Untitled',
+    abstract: data.abstract || '',
+    field: data.field || 'Uncategorized',
+    authorIds: Array.isArray(data.authorIds) ? data.authorIds : [],
+    authorNames: Array.isArray(data.authorNames) ? data.authorNames : [],
+    fileId: data.fileId || '',
+    fileUrl: data.fileUrl || '',
+    downloadUrl: data.downloadUrl || data.fileUrl || '',
+    accepted: Boolean(data.accepted),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+}
+
+// admin.html: delete paper metadata record
+export function deletePaper(id) {
+  return deleteDoc(doc(db, 'papers', id));
+}
+
+// approval.html (Editor Desk): fetch papers scoped strictly to assigned subject fields
+// Uses chunked `in` queries (max 30 values per Firestore query) so security rules evaluate cleanly
+export async function getPapersByFields(fields) {
+  const unique = [...new Set((Array.isArray(fields) ? fields : []).map(f => sanitizeText(f, 120)).filter(Boolean))];
+  if (unique.length === 0) return [];
+
+  const byId = new Map();
+  for (let i = 0; i < unique.length; i += 30) {
+    const chunk = unique.slice(i, i + 30);
+    const q = query(collection(db, 'papers'), where('field', 'in', chunk));
+    const snap = await getDocs(q);
+    snap.docs.forEach(d => byId.set(d.id, { id: d.id, ...d.data() }));
+  }
+
+  return [...byId.values()].sort((a, b) => {
+    const tA = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+    const tB = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+    return tB - tA;
+  });
 }

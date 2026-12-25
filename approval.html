@@ -1,334 +1,291 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
-
-    <meta charset="UTF-8">
-
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Approval Panel</title>
-
-    <link rel="stylesheet" href="main.css">
-
-<style>
-
-    body {
-
-        background-color: var(--red);
-
-        margin: 40px;
-    }
-
-    #pageTitle {
-
-        color: white;
-
-        font-size: 3rem;
-
-        margin-bottom: 30px;
-    }
-
-    #results {
-
-        display: flex;
-
-        flex-direction: column;
-
-        gap: 20px;
-    }
-
-    .paper-card {
-
-        background-color: white;
-
-        padding: 30px;
-
-        border: 2px solid black;
-
-        color: var(--red);
-    }
-
-    .paper-title {
-
-        font-size: 2rem;
-
-        margin-bottom: 10px;
-    }
-
-    .authors {
-
-        margin-bottom: 20px;
-    }
-
-    .authors a {
-
-        color: var(--red);
-
-        margin-right: 10px;
-    }
-
-    .abstract {
-
-        text-align: justify;
-
-        line-height: 1.6;
-    }
-
-    .buttons {
-
-        display: flex;
-
-        gap: 10px;
-
-        margin-top: 20px;
-    }
-
-    button {
-
-        border: none;
-
-        padding: 12px 20px;
-
-        font-size: 1rem;
-
-        cursor: pointer;
-
-        color: white;
-    }
-
-    .approve-btn {
-
-        background-color: green;
-    }
-
-    .reject-btn {
-
-        background-color: darkred;
-    }
-
-    .pdf-btn {
-
-        background-color: black;
-
-        text-decoration: none;
-
-        padding: 12px 20px;
-
-        color: white;
-    }
-
-    .status {
-
-        color: white;
-
-        font-size: 1.2rem;
-    }
-
-</style>
-
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Editor Desk — AEROSS Journal</title>
+  <link rel="icon" type="image/png" href="images/favi.png">
+  <link rel="stylesheet" href="admin.css">
 </head>
-
 <body>
+  <!-- Auth Loading State -->
+  <div id="authLoading" class="gate-screen">
+    <div class="gate-card gate-card--compact">
+      <div class="brand-mark brand-mark--inline">
+        <span class="brand-mark__word">AEROSS</span>
+        <span class="brand-mark__sub">Editor Desk</span>
+      </div>
+      <div class="loading-bar" aria-hidden="true"></div>
+      <p class="muted">Checking editorial scope…</p>
+    </div>
+  </div>
 
-<h1 id="pageTitle">
-    Pending Paper Approvals
-</h1>
+  <!-- Sign-In Gate -->
+  <div id="authLogin" class="gate-screen" hidden>
+    <div class="gate-card">
+      <div class="gate-brand">
+        <div class="brand-mark__word">AEROSS JOURNAL</div>
+        <div class="brand-mark__sub">Editor Desk &amp; Approval Queue</div>
+      </div>
+      <div class="gate-body">
+        <h1>Sign in</h1>
+        <p class="muted">Review pending submissions and manage papers in your assigned subject area.</p>
+        <form id="editorLoginForm" class="stack" autocomplete="on">
+          <label class="field">
+            <span>Email</span>
+            <input type="email" id="loginEmail" name="email" placeholder="editor@aeross.org" maxlength="254" required autocomplete="email">
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input type="password" id="loginPassword" name="password" placeholder="Password" maxlength="128" required autocomplete="current-password">
+          </label>
+          <div id="loginError" class="inline-alert inline-alert--danger" role="alert" hidden></div>
+          <button type="submit" id="loginSubmitBtn" class="btn btn--primary btn--full">Sign in to Editor Desk</button>
+        </form>
+        <div class="gate-footer">
+          <button type="button" id="loginResetBtn" class="btn-link">Forgot password?</button>
+          <a href="/index.html" class="btn-link">Back to journal</a>
+        </div>
+      </div>
+    </div>
+  </div>
 
-<div id="results"></div>
+  <!-- Access Denied Gate -->
+  <div id="authDenied" class="gate-screen" hidden>
+    <div class="gate-card">
+      <div class="gate-brand gate-brand--ink">
+        <div class="brand-mark__word">AEROSS JOURNAL</div>
+        <div class="brand-mark__sub">Access Restricted</div>
+      </div>
+      <div class="gate-body">
+        <h1>Editors only</h1>
+        <p class="muted">
+          You are signed in as <strong id="deniedEmail">—</strong>, which does not currently have editorial permissions.
+        </p>
+        <div class="uid-box">
+          <span class="uid-box__label">Your UID</span>
+          <code id="deniedUid">—</code>
+          <button type="button" id="copyDeniedUidBtn" class="btn btn--ghost btn--sm">Copy</button>
+        </div>
+        <p class="muted">Ask a Super Admin to enable your Editor role and assign your subject fields in the Super Admin dashboard.</p>
+        <div class="gate-actions">
+          <button type="button" id="deniedRetryBtn" class="btn btn--primary">Check again</button>
+          <button type="button" id="deniedLogoutBtn" class="btn btn--ghost">Sign out</button>
+          <a href="/index.html" class="btn btn--secondary">Back to journal</a>
+        </div>
+      </div>
+    </div>
+  </div>
 
-<script src="main.js"></script>
-<script type="module">
-import { watchAuth } from './auth.js';
-import { getUserProfile } from './users.js';
-import { getPendingPapers, approvePaper as apiApprove, rejectPaper as apiReject } from './papers.js';
-import { sendApprovalEmail, sendRejectionEmail } from './email.js';
+  <!-- Main Editor Workspace -->
+  <div id="appShell" class="app-shell" hidden>
+    <div id="sidebarBackdrop" class="backdrop" hidden></div>
 
-let pendingPapersList = [];
+    <aside id="sidebar" class="sidebar" aria-label="Editor navigation">
+      <div class="sidebar__brand">
+        <a href="/index.html" class="sidebar__brand-link" title="Open AEROSS Journal">
+          <span class="sidebar__brand-title">AEROSS JOURNAL</span>
+          <span class="sidebar__brand-sub">Editor Desk</span>
+        </a>
+        <button type="button" id="closeSidebarBtn" class="icon-btn sidebar__close" aria-label="Close navigation">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
 
-/* CHECK AUTH */
-watchAuth(async (user) => {
-    if (!user) {
-        document.body.innerHTML = `<h1 class="status">Access Denied</h1>`;
-        setTimeout(() => { window.location.href = "login.html"; }, 1500);
-        return;
-    }
+      <nav class="nav" aria-label="Editor filters">
+        <button type="button" class="nav__item is-active" data-tab="pending">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg>
+          <span>Pending approvals</span>
+          <span id="navPendingBadge" class="nav__badge" hidden>0</span>
+        </button>
+        <button type="button" class="nav__item" data-tab="published">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4 12 14.01l-3-3"/></svg>
+          <span>Published in scope</span>
+          <span id="navPublishedCount" class="nav__count">0</span>
+        </button>
+        <button type="button" class="nav__item" data-tab="all">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>
+          <span>All papers in scope</span>
+          <span id="navAllCount" class="nav__count">0</span>
+        </button>
+      </nav>
 
-    try {
-        const profile = await getUserProfile(user.uid);
-        if (!profile || (profile.editor !== true && profile.across !== true && profile.aeross !== true)) {
-            document.body.innerHTML = `<h1 class="status">Access Denied: Editors Only</h1>`;
-            setTimeout(() => { window.location.href = "login.html"; }, 1500);
-            return;
-        }
+      <div class="sidebar__links">
+        <a id="superAdminNavLink" href="/admin.html" class="sidebar__ext" hidden><strong>Super Admin Dashboard</strong></a>
+        <a href="/index.html" class="sidebar__ext">Open journal</a>
+      </div>
 
-        loadPapers();
-    } catch(err) {
-        console.error(err);
-        document.body.innerHTML = `<h1 class="status">Error checking authorization</h1>`;
-    }
-});
+      <div class="sidebar__account">
+        <div class="account-meta">
+          <div id="editorAccountName" class="account-meta__name">Editor</div>
+          <div id="editorAccountRole" class="account-meta__role">Subject scope</div>
+        </div>
+        <button type="button" id="logoutBtn" class="btn btn--ghost btn--sm">Sign out</button>
+      </div>
+    </aside>
 
-/* LOAD PAPERS */
-async function loadPapers() {
-    try {
-        const papers = await getPendingPapers();
-        pendingPapersList = papers || [];
-        renderPapers(pendingPapersList);
-    } catch(err) {
-        console.error(err);
-        document.getElementById("results").innerHTML = `
-            <p class="status">Failed to load papers.</p>
-        `;
-    }
-}
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar__left">
+          <button type="button" id="openSidebarBtn" class="icon-btn topbar__menu" aria-label="Open navigation">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          </button>
+          <div>
+            <h1 id="viewTitle" class="topbar__title">Pending approvals</h1>
+            <p id="scopeSubtitle" class="topbar__subtitle">Loading assigned subject scope…</p>
+          </div>
+        </div>
+        <div class="topbar__actions">
+          <span id="scopeBadge" class="badge badge--gold">Editor</span>
+          <button type="button" id="refreshBtn" class="btn btn--secondary btn--sm">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </header>
 
-/* RENDER */
-function renderPapers(papers) {
-    const container = document.getElementById("results");
-    container.innerHTML = "";
+      <div id="noScopeBanner" class="rules-banner" hidden>
+        <div>
+          <strong>No subjects assigned yet.</strong>
+          <span>Your account has Editor access, but no subject fields are assigned. Ask a Super Admin to add your subjects (or grant Chief Editor <code>all</code> scope).</span>
+        </div>
+      </div>
 
-    if (!papers || papers.length === 0) {
-        container.innerHTML = `
-            <p class="status">No pending papers.</p>
-        `;
-        return;
-    }
+      <div id="errorBanner" class="error-banner" role="alert" hidden>
+        <span id="errorBannerText"></span>
+        <button type="button" id="dismissErrorBtn" class="icon-btn" aria-label="Dismiss error">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
 
-    papers.forEach(paper => {
-        let authorsHTML = "";
+      <main class="workspace">
+        <!-- Scope Summary Ledger -->
+        <div class="ledger" role="region" aria-label="Editorial scope totals">
+          <button type="button" class="ledger__cell" data-tab="pending">
+            <span class="ledger__label">Pending review</span>
+            <span id="statPending" class="ledger__value ledger__value--warn">–</span>
+            <span class="ledger__hint">In your scope</span>
+          </button>
+          <button type="button" class="ledger__cell" data-tab="published">
+            <span class="ledger__label">Published papers</span>
+            <span id="statPublished" class="ledger__value">–</span>
+            <span class="ledger__hint">Live in your scope</span>
+          </button>
+          <button type="button" class="ledger__cell" data-tab="all">
+            <span class="ledger__label">Total in scope</span>
+            <span id="statTotal" class="ledger__value">–</span>
+            <span class="ledger__hint">Pending + published</span>
+          </button>
+          <div class="ledger__cell">
+            <span class="ledger__label">Assigned subjects</span>
+            <span id="statScope" class="ledger__value">–</span>
+            <span id="statScopeHint" class="ledger__hint">—</span>
+          </div>
+        </div>
 
-        if (Array.isArray(paper.authorNames) && paper.authorNames.length > 0) {
-            authorsHTML = paper.authorNames.map((name, i) => {
-                const authorId = Array.isArray(paper.authorIds) ? paper.authorIds[i] : null;
-                return authorId 
-                    ? `<a href="profile.html?id=${authorId}">${name}</a>`
-                    : `<span>${name}</span>`;
-            }).join(", ");
-        } else if (paper.authorName) {
-            authorsHTML = paper.authorId
-                ? `<a href="profile.html?id=${paper.authorId}">${paper.authorName}</a>`
-                : `<span>${paper.authorName}</span>`;
-        }
+        <div id="scopeChipsWrap" class="scope-chips" hidden></div>
 
-        const pdfUrl = paper.fileUrl || paper.downloadUrl || "#";
-
-        container.innerHTML += `
-            <div class="paper-card">
-                <h2 class="paper-title">${paper.title || "Untitled"}</h2>
-
-                <div class="authors">
-                    ${authorsHTML}
-                </div>
-
-                <p class="abstract">
-                    <strong>Abstract:</strong>
-                    ${paper.abstract || ""}
-                </p>
-
-                <p>
-                    <strong>Field:</strong>
-                    ${paper.field || "Uncategorized"}
-                </p>
-
-                <div class="buttons">
-                    <a
-                        class="pdf-btn"
-                        href="${pdfUrl}"
-                        target="_blank"
-                    >
-                        Read PDF
-                    </a>
-
-                    <button
-                        class="approve-btn"
-                        onclick="approvePaper('${paper.id}')"
-                    >
-                        Approve
-                    </button>
-
-                    <button
-                        class="reject-btn"
-                        onclick="rejectPaper('${paper.id}')"
-                    >
-                        Reject
-                    </button>
-                </div>
+        <div class="sheet">
+          <div class="toolbar">
+            <div class="segmented" role="tablist" aria-label="Filter papers">
+              <button type="button" class="segmented__btn is-active" data-tab="pending">Pending <span id="tabCountPending">0</span></button>
+              <button type="button" class="segmented__btn" data-tab="published">Published <span id="tabCountPublished">0</span></button>
+              <button type="button" class="segmented__btn" data-tab="all">All <span id="tabCountAll">0</span></button>
             </div>
-        `;
-    });
-}
+            <div class="toolbar__controls">
+              <input type="search" id="paperSearch" class="control-input" placeholder="Search title, author, field, ID…" aria-label="Search papers">
+              <select id="paperFieldFilter" class="control-select" aria-label="Filter by subject">
+                <option value="">All assigned subjects</option>
+              </select>
+              <select id="paperSort" class="control-select" aria-label="Sort papers">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="title">Title A–Z</option>
+              </select>
+            </div>
+          </div>
 
-/* APPROVE */
-async function approvePaper(id) {
-    const targetPaper = pendingPapersList.find(p => p.id === id);
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Paper</th>
+                  <th>Authors</th>
+                  <th>Subject</th>
+                  <th>Status</th>
+                  <th>Submitted</th>
+                  <th class="col-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="papersTableBody"></tbody>
+            </table>
+          </div>
+          <div id="papersFooter" class="sheet__foot"></div>
+        </div>
+      </main>
+    </div>
+  </div>
 
-    try {
-        await apiApprove(id);
-        alert("Paper approved!");
+  <!-- Inspect Paper Drawer (Read-only metadata + editorial actions) -->
+  <div id="drawerBackdrop" class="backdrop backdrop--drawer" hidden></div>
+  <aside id="inspectDrawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="inspectTitle" hidden>
+    <div class="drawer__head">
+      <div>
+        <span id="inspectStatusBadge" class="badge">Paper</span>
+        <h2 id="inspectTitle">Paper details</h2>
+      </div>
+      <button type="button" class="icon-btn" id="closeInspectBtn" aria-label="Close drawer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="drawer__body stack">
+      <div class="id-strip">
+        <span>Paper ID</span>
+        <code id="inspectId">—</code>
+        <button type="button" id="copyPaperIdBtn" class="btn btn--ghost btn--sm">Copy</button>
+      </div>
+      <dl id="inspectMeta" class="diag-list"></dl>
+      <div>
+        <strong style="display:block;font-size:0.84rem;color:var(--ink-soft);margin-bottom:6px;">Abstract</strong>
+        <p id="inspectAbstract" style="margin:0;line-height:1.6;text-align:justify;white-space:pre-wrap;"></p>
+      </div>
+      <div class="drawer__links">
+        <a id="inspectPdfLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--sm">Read PDF</a>
+        <a id="inspectPageLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--sm">Public page</a>
+      </div>
+    </div>
+    <div class="drawer__foot">
+      <button type="button" id="inspectRejectBtn" class="btn btn--danger">Reject</button>
+      <button type="button" id="inspectToggleBtn" class="btn btn--ok">Approve &amp; publish</button>
+    </div>
+  </aside>
 
-        // Trigger automated approval email to primary author
-        if (targetPaper && Array.isArray(targetPaper.authorIds) && targetPaper.authorIds.length > 0) {
-            try {
-                const authorProfile = await getUserProfile(targetPaper.authorIds[0]);
-                if (authorProfile && authorProfile.email) {
-                    sendApprovalEmail({
-                        email: authorProfile.email,
-                        name: authorProfile.name || (targetPaper.authorNames ? targetPaper.authorNames[0] : 'Author'),
-                        title: targetPaper.title,
-                        paperId: id
-                    });
-                }
-            } catch(mailErr) {
-                console.warn("Could not dispatch approval email:", mailErr);
-            }
-        }
+  <!-- Confirmation Modal -->
+  <div id="confirmModal" class="modal modal--sm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" hidden>
+    <div class="modal__head">
+      <h2 id="confirmTitle">Confirm action</h2>
+      <button type="button" class="icon-btn" data-close-confirm aria-label="Close modal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="modal__body stack">
+      <p id="confirmMessage" class="muted"></p>
+      <label id="confirmCheckboxWrap" class="checkbox-row" hidden>
+        <input type="checkbox" id="confirmCheckbox">
+        <span id="confirmCheckboxLabel"></span>
+      </label>
+      <div class="modal__foot">
+        <button type="button" class="btn btn--ghost" data-close-confirm>Cancel</button>
+        <button type="button" id="confirmAcceptBtn" class="btn btn--danger">Confirm</button>
+      </div>
+    </div>
+  </div>
+  <div id="modalBackdrop" class="backdrop backdrop--modal" hidden></div>
 
-        loadPapers();
-    } catch(err) {
-        console.error(err);
-        alert("Failed to approve paper: " + (err.message || err));
-    }
-}
+  <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
-/* REJECT */
-async function rejectPaper(id) {
-    const confirmDelete = confirm("Reject and delete this paper?");
-    if (!confirmDelete) return;
-
-    const targetPaper = pendingPapersList.find(p => p.id === id);
-
-    try {
-        await apiReject(id);
-        alert("Paper rejected.");
-
-        // Trigger automated rejection notice email to primary author
-        if (targetPaper && Array.isArray(targetPaper.authorIds) && targetPaper.authorIds.length > 0) {
-            try {
-                const authorProfile = await getUserProfile(targetPaper.authorIds[0]);
-                if (authorProfile && authorProfile.email) {
-                    sendRejectionEmail({
-                        email: authorProfile.email,
-                        name: authorProfile.name || (targetPaper.authorNames ? targetPaper.authorNames[0] : 'Author'),
-                        title: targetPaper.title
-                    });
-                }
-            } catch(mailErr) {
-                console.warn("Could not dispatch rejection email:", mailErr);
-            }
-        }
-
-        loadPapers();
-    } catch(err) {
-        console.error(err);
-        alert("Failed to reject paper: " + (err.message || err));
-    }
-}
-
-window.approvePaper = approvePaper;
-window.rejectPaper = rejectPaper;
-</script>
-
+  <script type="module" src="editor.js"></script>
 </body>
-
 </html>
